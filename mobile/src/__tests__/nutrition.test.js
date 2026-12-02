@@ -179,7 +179,30 @@ describe("Open Food Facts", () => {
     const found = await searchProducts("wheat biscuits");
     expect(found).toHaveLength(1);
     expect(found[0].brand).toBe("Weetabix");
-    expect(global.fetch.mock.calls[2][0]).toMatch(/search\.openfoodfacts\.org\/search\?.*q=wheat%20biscuits%20countries%3A%22en%3Aunited-kingdom%22/);
+    // each word may be a typo off, and the joined-up spelling is tried too
+    const urls = global.fetch.mock.calls.slice(2).map((c) => c[0]);
+    expect(urls).toContainEqual(expect.stringMatching(/search\.openfoodfacts\.org\/search\?.*q=wheat~1%20biscuits~2%20countries%3A%22en%3Aunited-kingdom%22/));
+    expect(urls).toContainEqual(expect.stringMatching(/q=wheatbiscuits~2%20countries/));
+  });
+});
+
+describe("forgiving search", () => {
+  const { matches, rankByQuery } = require("../lib/food");
+  const kitkat = { name: "KitKat 4 Finger", brand: "Nestlé" };
+
+  it("finds a food however it's typed", () => {
+    for (const q of ["kitkat", "kit kat", "KITKAT", "Kit-Kat", "kitcat", "kitkta", "nestle kitkat", "kit"]) {
+      expect([q, matches(kitkat, q)]).toEqual([q, true]);
+    }
+    expect(matches({ name: "Kit Kat Chunky" }, "kitkat")).toBe(true);
+    expect(matches({ name: "Banana" }, "kitkat")).toBe(false);
+    // short words must be exact, so "tea" doesn't find "pea"
+    expect(matches({ name: "Garden peas" }, "tea")).toBe(false);
+  });
+
+  it("puts the closest spelling first", () => {
+    const list = [{ name: "Chunky KitKat" }, { name: "Kit Kat" }, { name: "KitKat bites" }];
+    expect(rankByQuery(list, "kitkat").map((f) => f.name)).toEqual(["Kit Kat", "KitKat bites", "Chunky KitKat"]);
   });
 });
 

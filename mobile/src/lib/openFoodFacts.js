@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { norm, typosAllowed } from "./food";
 
 /* ---------------------------------------------------------------
    OPEN FOOD FACTS — the free, open database of packaged foods.
@@ -15,6 +16,8 @@ import { Platform } from "react-native";
 const HEADERS = Platform.OS === "web" ? {} : { "User-Agent": "Selena/1.0 (cycle-aligned wellness app)" };
 const FIELDS = "code,product_name,product_name_en,generic_name,brands,nutriments,serving_size,serving_quantity";
 const TIMEOUT = 9000;
+/** Products already read this session, by barcode. */
+const KNOWN = new Map();
 
 const num = (v) => {
   const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v;
@@ -80,33 +83,48 @@ export const lookupBarcode = async (code, fetchImpl = fetch) => {
 /** Products matching the words, sold in the UK. Uses Open Food Facts'
  *  search service; the old search page now turns apps away. */
 export const searchProducts = async (query, fetchImpl = fetch) => {
-  // quotes and colons would be read as search syntax
-  const q = query.trim().replace(/[":]/g, " ");
+  // capitals, accents and punctuation go, so nothing is read as search syntax
+  const q = norm(query);
   if (q.length < 2) return [];
+  // each word may be a typo or two off ("kitcat~1" finds KitKat); with spaces,
+  // the joined-up spelling is searched too ("kit kat" also finds "kitkat")
+  const fuzzy = (words) => words.map((w) => (typosAllowed(w) ? `${w}~${typosAllowed(w)}` : w)).join(" ");
+  const words = q.split(" ");
+  const queries = [fuzzy(words), ...(words.length > 1 ? [fuzzy([words.join("")])] : [])];
   const search = (terms) => get(`https://search.openfoodfacts.org/search?page_size=24&langs=en&fields=${FIELDS}&q=${encodeURIComponent(terms)}`, fetchImpl);
-  let json;
-  try {
-    json = await search(`${q} countries:"en:united-kingdom"`);
-  } catch (e) {
-    // the service renamed its country field once (countries_tags → countries);
-    // if it changes again, search everywhere rather than not at all
-    if (!/ 400$/.test(String(e?.message))) throw e;
-    json = await search(q);
-  }
-  const hits = json?.hits ?? json?.products ?? [];
+  const one = async (terms) => {
+    try {
+      return await search(`${terms} countries:"en:united-kingdom"`);
+    } catch (e) {
+      // the service renamed its country field once (countries_tags → countries);
+      // if it changes again, search everywhere rather than not at all
+      if (!/ 400$/.test(String(e?.message))) throw e;
+      return search(terms);
+    }
+  };
+  const answers = await Promise.allSettled(queries.map(one));
+  if (answers.every((a) => a.status === "rejected")) throw answers[0].reason;
+  const seen = new Set();
+  const hits = answers
+    .flatMap((a) => (a.status === "fulfilled" ? a.value?.hits ?? a.value?.products ?? [] : []))
+    .filter((h) => h?.code && !seen.has(h.code) && seen.add(h.code))
+    .slice(0, 24);
   // the search service stopped returning nutrition: when a hit has none, its
   // numbers are fetched from the product itself, a dozen at a time
-  const needs = hits.filter((h) => !h.nutriments).slice(0, 12);
-  const full = await Promise.all(
-    needs.map((h) =>
-      get(`https://world.openfoodfacts.org/api/v2/product/${h.code}?fields=${FIELDS}`, fetchImpl)
-        .then((r) => (r?.status === 1 ? { ...r.product, code: h.code } : null))
-        .catch(() => null)
-    )
-  );
-  const byCode = Object.fromEntries(full.filter(Boolean).map((p) => [p.code, p]));
+  // the database allows about 100 product reads a minute: the top 8, two at a
+  // time, and each product remembered so the next search doesn't ask again
+  const needs = hits.filter((h) => !h.nutriments && !KNOWN.has(h.code)).slice(0, 8);
+  for (let i = 0; i < needs.length; i += 2) {
+    await Promise.all(
+      needs.slice(i, i + 2).map((h) =>
+        get(`https://world.openfoodfacts.org/api/v2/product/${h.code}?fields=${FIELDS}`, fetchImpl)
+          .then((r) => r?.status === 1 && KNOWN.set(h.code, { ...r.product, code: h.code }))
+          .catch(() => null)
+      )
+    );
+  }
   return hits
-    .map((h) => (h.nutriments ? h : byCode[h.code]))
+    .map((h) => (h.nutriments ? h : KNOWN.get(h.code)))
     .map(fromOff)
     .filter(Boolean);
 };
