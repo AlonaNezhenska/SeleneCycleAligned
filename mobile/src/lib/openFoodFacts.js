@@ -44,7 +44,7 @@ export const fromOff = (p) => {
     barcode: p.code,
     name,
     // the search service lists brands, the product API joins them with commas
-    brand: (Array.isArray(p.brands) ? p.brands[0] ?? "" : (p.brands ?? "").split(",")[0]).trim() || null,
+    brand: (Array.isArray(p.brands) ? p.brands[0] ?? "" : (p.brands ?? "").split(",")[0]).replace(/^[a-z]{2}:/, "").trim() || null,
     source: "off",
     per100: {
       kcal: Math.round(kcal),
@@ -83,8 +83,30 @@ export const searchProducts = async (query, fetchImpl = fetch) => {
   // quotes and colons would be read as search syntax
   const q = query.trim().replace(/[":]/g, " ");
   if (q.length < 2) return [];
-  const terms = `${q} countries_tags:"en:united-kingdom"`;
-  const url = `https://search.openfoodfacts.org/search?page_size=24&langs=en&fields=${FIELDS}&q=${encodeURIComponent(terms)}`;
-  const json = await get(url, fetchImpl);
-  return (json?.hits ?? json?.products ?? []).map(fromOff).filter(Boolean);
+  const search = (terms) => get(`https://search.openfoodfacts.org/search?page_size=24&langs=en&fields=${FIELDS}&q=${encodeURIComponent(terms)}`, fetchImpl);
+  let json;
+  try {
+    json = await search(`${q} countries:"en:united-kingdom"`);
+  } catch (e) {
+    // the service renamed its country field once (countries_tags → countries);
+    // if it changes again, search everywhere rather than not at all
+    if (!/ 400$/.test(String(e?.message))) throw e;
+    json = await search(q);
+  }
+  const hits = json?.hits ?? json?.products ?? [];
+  // the search service stopped returning nutrition: when a hit has none, its
+  // numbers are fetched from the product itself, a dozen at a time
+  const needs = hits.filter((h) => !h.nutriments).slice(0, 12);
+  const full = await Promise.all(
+    needs.map((h) =>
+      get(`https://world.openfoodfacts.org/api/v2/product/${h.code}?fields=${FIELDS}`, fetchImpl)
+        .then((r) => (r?.status === 1 ? { ...r.product, code: h.code } : null))
+        .catch(() => null)
+    )
+  );
+  const byCode = Object.fromEntries(full.filter(Boolean).map((p) => [p.code, p]));
+  return hits
+    .map((h) => (h.nutriments ? h : byCode[h.code]))
+    .map(fromOff)
+    .filter(Boolean);
 };

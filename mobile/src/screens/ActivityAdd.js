@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react-native";
 import { TimeWheel } from "../ui/TimeWheel";
 import { useApp } from "../state/AppState";
 import { ACTIVITY_KINDS, KIND, INTENSITY, caloriesFor, weightOf, youTubeId, fetchVideoTitle, readVideo } from "../lib/activity";
+import { watchVideo } from "../lib/watchVideo";
 import { diaryDay, dayLabel, OLIVE } from "../ui/food";
 import { T, F } from "../ui/theme";
 import { Screen, Body, Serif, Chip, IconBtn, s } from "../ui/kit";
@@ -29,6 +30,8 @@ export function ActivityAdd() {
   const [intensity, setIntensity] = useState("moderate");
   // what the video's title told us, shown so she can see why the form changed
   const [fromVideo, setFromVideo] = useState(null);
+  // the server watching the video itself, after the title's quick guess
+  const [watching, setWatching] = useState(false);
   const back = () => (router.canGoBack?.() ? router.back() : router.replace("/workouts"));
   const videoId = youTubeId(url);
 
@@ -50,6 +53,17 @@ export function ActivityAdd() {
       })
       .catch(() => {})
       .finally(() => alive && setLooking(false));
+    // then the video itself is watched; what it sees replaces the title's guess
+    setWatching(true);
+    watchVideo(`https://www.youtube.com/watch?v=${videoId}`)
+      .then((seen) => {
+        if (!alive || !seen) return;
+        if (seen.kind) setKind(seen.kind);
+        if (seen.minutes) setMinutes(seen.minutes);
+        if (seen.intensity) setIntensity(seen.intensity);
+        setFromVideo({ ...seen, watched: true });
+      })
+      .finally(() => alive && setWatching(false));
     return () => {
       alive = false;
     };
@@ -130,9 +144,10 @@ export function ActivityAdd() {
       />
       {!!url && !videoId && <Body size={12.5}>That doesn't look like a YouTube link yet.</Body>}
       {looking && <Body size={12.5}>Finding the video's title…</Body>}
+      {watching && <Body size={12.5} testID="watching">Watching the video to see what it is…</Body>}
       {fromVideo && (
         <Body size={12.5} testID="from-video">
-          {`From the video: ${[fromVideo.kind && KIND[fromVideo.kind].label, fromVideo.minutes && `${fromVideo.minutes} min`, fromVideo.intensity && INTENSITY.find((i) => i.key === fromVideo.intensity).label.toLowerCase()].filter(Boolean).join(", ")}. Change anything that's off.`}
+          {`${fromVideo.watched ? "Watched the video" : "From the title"}: ${[fromVideo.kind && KIND[fromVideo.kind].label, fromVideo.minutes && `${fromVideo.minutes} min`, fromVideo.intensity && INTENSITY.find((i) => i.key === fromVideo.intensity).label.toLowerCase()].filter(Boolean).join(", ")}.${fromVideo.summary ? ` ${fromVideo.summary}` : ""} Change anything that's off.`}
         </Body>
       )}
 

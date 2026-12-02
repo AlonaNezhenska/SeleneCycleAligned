@@ -179,7 +179,7 @@ describe("Open Food Facts", () => {
     const found = await searchProducts("wheat biscuits");
     expect(found).toHaveLength(1);
     expect(found[0].brand).toBe("Weetabix");
-    expect(global.fetch.mock.calls[2][0]).toMatch(/search\.openfoodfacts\.org\/search\?.*q=wheat%20biscuits%20countries_tags%3A%22en%3Aunited-kingdom%22/);
+    expect(global.fetch.mock.calls[2][0]).toMatch(/search\.openfoodfacts\.org\/search\?.*q=wheat%20biscuits%20countries%3A%22en%3Aunited-kingdom%22/);
   });
 });
 
