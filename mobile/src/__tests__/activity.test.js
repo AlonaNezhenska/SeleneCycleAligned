@@ -257,6 +257,23 @@ describe("each activity burns its own way", () => {
   });
 });
 
+describe("watching a workout video", () => {
+  const { watchVideo } = require("../lib/watchVideo");
+  const client = (result) => ({ functions: { invoke: jest.fn(() => Promise.resolve(result)) } });
+
+  it("uses what the server saw in the video, sending only the link", async () => {
+    const c = client({ data: { kind: "stairs", minutes: 28, intensity: "hard", summary: "Stair climber intervals." }, error: null });
+    expect(await watchVideo("https://www.youtube.com/watch?v=abcdefghijk", c)).toEqual({ kind: "stairs", minutes: 28, intensity: "hard", summary: "Stair climber intervals." });
+    expect(c.functions.invoke).toHaveBeenCalledWith("read-video", { body: { url: "https://www.youtube.com/watch?v=abcdefghijk" } });
+  });
+
+  it("falls back quietly when it isn't set up or can't read the video", async () => {
+    expect(await watchVideo("https://youtu.be/abcdefghijk", null)).toBeNull();
+    expect(await watchVideo("https://youtu.be/abcdefghijk", client({ data: { error: "The video couldn't be read" }, error: null }))).toBeNull();
+    expect(await watchVideo("https://youtu.be/abcdefghijk", client({ data: null, error: new Error("503") }))).toBeNull();
+  });
+});
+
 describe("Your journey, day by day", () => {
   it("opens what was eaten and done on a tapped day", async () => {
     await mount(ProfileSection, {

@@ -180,24 +180,69 @@ export const nutritionFacts = (food, grams) => {
 
 /** Names that start with what was typed come first; the rest keep their order. */
 export const rankByQuery = (foods, query) => {
-  const q = query.trim().toLowerCase();
-  const rank = (f) => (f.name.toLowerCase().startsWith(q) ? 0 : 1);
+  // spaces and capitals don't count: "kit kat" ranks "KitKat" first
+  const q = norm(query).replace(/ /g, "");
+  const rank = (f) => {
+    const name = norm(f.name).replace(/ /g, "");
+    return name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : 3;
+  };
   return [...foods].sort((x, y) => rank(x) - rank(y));
 };
 
-const norm = (s) =>
+/** Lower case, no accents, punctuation as spaces: "Kit-Kat®" reads as "kit kat". */
+export const norm = (s) =>
   (s ?? "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
-/** Every word of the query appears in the name or brand. */
+/** How many typos a word of this length may have and still match. */
+export const typosAllowed = (word) => (word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0);
+
+/** Edit distance between two words, giving up once it passes `max`. */
+const within = (a, b, max) => {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let before = null;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      // two letters swapped ("kitkta") is one typo, not two
+      if (before && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], before[j - 2] + 1);
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return false;
+    before = prev;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+};
+
+/**
+ * Every word of the query is found in the name, brand or other names,
+ * forgiving what people type: capitals, spaces ("kit kat" / "kitkat"),
+ * and a typo or two ("kitcat").
+ */
 export const matches = (item, query) => {
   const hay = norm(`${item.name} ${item.brand ?? ""} ${item.aka ?? ""}`);
-  return norm(query)
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => hay.includes(w));
+  const q = norm(query);
+  if (!q) return true;
+  const solid = hay.replace(/ /g, "");
+  // the whole query with its spaces taken out: "kit kat" finds "KitKat"
+  if (solid.includes(q.replace(/ /g, ""))) return true;
+  const words = hay.split(" ");
+  // single words and neighbouring pairs, so "kitkat" also finds "Kit Kat"
+  const pieces = [...words, ...words.slice(1).map((w, i) => words[i] + w)];
+  return q.split(" ").every((w) => {
+    if (hay.includes(w) || solid.includes(w)) return true;
+    const max = typosAllowed(w);
+    // a typed word can be the start of a longer one ("choc" in "chocolate")
+    return max > 0 && pieces.some((p) => within(w, p, max) || (p.length > w.length && within(w, p.slice(0, w.length), max)));
+  });
 };
 
 /** Foods on the phone for a query: the user's own first, then everyday foods. */
