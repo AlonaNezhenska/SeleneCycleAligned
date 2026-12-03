@@ -251,6 +251,17 @@ describe("Luteal Buffer", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Use the buffer" }));
     expect(screen.getByRole("button", { name: "Change your daily goal" })).toHaveTextContent(/^2,000–2,150\s*Goal$/);
   });
+
+  it("can be used on a past day too, without touching today", async () => {
+    await mount(Fuel);
+    await fireEvent.press(screen.getByRole("switch", { name: "Hide numbers" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
+    expect(screen.getByTestId("luteal-buffer")).toHaveTextContent(/this day/);
+    await fireEvent.press(screen.getByRole("button", { name: "Use the buffer" }));
+    expect(screen.getByRole("button", { name: "Change your daily goal" })).toHaveTextContent(/^2,000–2,150\s*Goal$/);
+    const saved = JSON.parse(await AsyncStorage.getItem(STATE_KEY));
+    expect(Object.values(saved.days).some((d) => d.bufferAccepted)).toBe(true);
+  });
 });
 
 describe("Cycle Calendar", () => {

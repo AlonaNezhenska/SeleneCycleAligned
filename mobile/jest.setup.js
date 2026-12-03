@@ -18,6 +18,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), canGoBack: jest.fn(() => false) },
   Redirect: () => null,
   useLocalSearchParams: jest.fn(() => ({})),
+  useNavigation: jest.fn(() => ({ addListener: jest.fn(() => () => {}), dispatch: jest.fn() })),
 }));
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),

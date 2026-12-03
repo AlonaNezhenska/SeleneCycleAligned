@@ -297,6 +297,7 @@ describe("the diary", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Add Porridge oats" }));
     await fireEvent.press(screen.getByRole("button", { name: "Cancel search" }));
     expect(screen.getByTestId("added-count")).toHaveTextContent("1");
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     expect(await entries()).toEqual([expect.objectContaining({ meal: "breakfast", name: "Porridge oats", grams: 40 })]);
 
     await cleanup();
@@ -312,6 +313,7 @@ describe("the diary", () => {
     await mount(FoodAdd, { params: { meal: "breakfast" } });
     await fireEvent.changeText(screen.getByLabelText("Search foods"), "banana");
     await fireEvent.press(screen.getByRole("button", { name: "Add Banana" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     await cleanup();
     await mount(FoodAdd, { params: { meal: "snacks" } });
     expect(screen.getByTestId("list-foods")).toHaveTextContent(/Banana/);
@@ -325,6 +327,29 @@ describe("the diary", () => {
     await fireEvent.changeText(screen.getByLabelText("Amount"), "2");
     expect(screen.getByTestId("amount-preview")).toHaveTextContent(/^504 kcal/);
     await fireEvent.press(screen.getByRole("button", { name: "Add to Lunch" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect(await entries()).toEqual([expect.objectContaining({ name: "White rice, boiled", grams: 360 })]);
+  });
+
+  it("saves picks only on Done, and a changed amount replaces the pick", async () => {
+    const { Alert } = require("react-native");
+    await mount(FoodAdd, { params: { meal: "lunch" } });
+    await fireEvent.changeText(screen.getByLabelText("Search foods"), "white rice");
+    await fireEvent.press(screen.getByRole("button", { name: "Add White rice, boiled" }));
+    expect(await entries()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "White rice, boiled, choose amount" }));
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "2");
+    await fireEvent.press(screen.getByRole("button", { name: "Add to Lunch" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel search" }));
+    expect(screen.getByTestId("added-count")).toHaveTextContent("1");
+
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await fireEvent.press(screen.getByRole("button", { name: "Back to your diary" }));
+    expect(alert).toHaveBeenCalledWith("You still have unsaved food", expect.any(String), expect.any(Array));
+    expect(router.replace).not.toHaveBeenCalled();
+    alert.mockRestore();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     expect(await entries()).toEqual([expect.objectContaining({ name: "White rice, boiled", grams: 360 })]);
   });
 
@@ -404,6 +429,7 @@ describe("the diary", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Choose a list" }));
     await fireEvent.press(await screen.findByText("My meals"));
     await fireEvent.press(screen.getByRole("button", { name: "Add Cereal with milk" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     expect((await entries()).map((e) => e.name)).toEqual(["Cornflakes", "Semi-skimmed milk"]);
   });
 
@@ -456,6 +482,7 @@ describe("the diary", () => {
     await mount(FoodAdd, { params: { meal: "dinner" } });
     await fireEvent.changeText(screen.getByLabelText("Search foods"), "salmon");
     await fireEvent.press(screen.getByRole("button", { name: "Add Salmon fillet, baked" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     await cleanup();
 
     await mount(FoodMeal, { params: { meal: "dinner" } });
@@ -489,6 +516,7 @@ describe("moving between days", () => {
     expect(screen.getByText("Tomorrow")).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText("Search foods"), "salmon");
     await fireEvent.press(screen.getByRole("button", { name: "Add Salmon fillet, baked" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     const data = await stored();
     expect(data.days[TOMORROW].food.entries).toEqual([expect.objectContaining({ name: "Salmon fillet, baked", meal: "lunch" })]);
     expect(data.days[TODAY]?.food?.entries ?? []).toEqual([]);
@@ -506,6 +534,7 @@ describe("moving between days", () => {
     await mount(FoodAdd, { params: { meal: "dinner", date: YESTERDAY } });
     await fireEvent.changeText(screen.getByLabelText("Search foods"), "pasta");
     await fireEvent.press(screen.getByRole("button", { name: "Add Pasta, boiled" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     await cleanup();
 
     await mount(Fuel);

@@ -1,7 +1,7 @@
-import React, { useRef, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, StyleSheet } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, Pressable, Modal, ScrollView, Alert, StyleSheet } from "react-native";
 import { Button, Menu, Portal, Searchbar, TouchableRipple } from "react-native-paper";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { ArrowLeft, Search, ScanBarcode, Zap, PencilLine, X, Carrot, CookingPot, Soup, BookOpen, ChevronDown, Star } from "lucide-react-native";
 import { useApp } from "../state/AppState";
 import { MEAL, defaultGrams, foodEntry, savedMealEntries, recipeEntry, perServing, itemsTotal, amountLabel, matches, scale, byFrequency, rankByQuery } from "../lib/food";
@@ -19,6 +19,10 @@ import { Screen, Body, IconBtn, s } from "../ui/kit";
    food's own page. Tapping search clears everything else away and
    shows recent searches; typing searches the phone at once and packaged
    UK products after a short pause.
+
+   What she picks waits here, ticked, until Done saves it all at once,
+   so changing an amount replaces the pick instead of adding twice.
+   Leaving with picks still waiting asks first.
    --------------------------------------------------------------- */
 
 const TOOLS = [
@@ -101,27 +105,81 @@ export function FoodAdd() {
   const [order, setOrder] = useState("frequent");
   const [creating, setCreating] = useState(false);
   const [picked, setPicked] = useState(null);
-  const [added, setAdded] = useState({});
+  // picks waiting for Done, by food, meal or recipe id; a new pick of the same one replaces it
+  const [pending, setPending] = useState({});
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const saving = useRef(false);
+  const navigation = useNavigation?.();
   const { local, remote } = useFoodSearch(query, foodLibrary);
-  const count = Object.values(added).reduce((a, b) => a + b, 0);
-  const close = () => (router.canGoBack?.() ? router.back() : router.replace("/nutrition"));
+  const added = pending;
+  const count = Object.values(pending).reduce((a, b) => a + b.length, 0);
+  const leave = () => (router.canGoBack?.() ? router.back() : router.replace("/nutrition"));
+  const save = () => {
+    const all = Object.values(pendingRef.current).flat();
+    if (all.length) addFoodEntries(all, date);
+    setPending({});
+    pendingRef.current = {};
+    saving.current = true;
+  };
+  const done = () => {
+    save();
+    leave();
+  };
+  const askFirst = (go) =>
+    Alert.alert("You still have unsaved food", "Save what you picked before leaving?", [
+      { text: "Keep adding", style: "cancel" },
+      {
+        text: "Leave without saving",
+        style: "destructive",
+        onPress: () => {
+          pendingRef.current = {};
+          saving.current = true;
+          go();
+        },
+      },
+      {
+        text: "Save",
+        onPress: () => {
+          save();
+          go();
+        },
+      },
+    ]);
+  const close = () => (Object.keys(pendingRef.current).length ? askFirst(leave) : leave());
+
+  // a swipe back or the phone's back button asks too
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    return navigation.addListener("beforeRemove", (e) => {
+      if (saving.current || !Object.keys(pendingRef.current).length) return;
+      e.preventDefault();
+      askFirst(() => navigation.dispatch(e.data.action));
+    });
+  }, [navigation]);
   const q = query.trim();
   const searching = focused || !!q || !!only;
 
-  const mark = (key, n = 1) => setAdded((a) => ({ ...a, [key]: (a[key] ?? 0) + n }));
+  const hold = (key, list) => setPending((p) => ({ ...p, [key]: list }));
+  // a second tap on the tick takes the pick back out
+  const toggle = (key, make) =>
+    setPending((p) => {
+      if (p[key]) {
+        const { [key]: _, ...rest } = p;
+        return rest;
+      }
+      return { ...p, [key]: make() };
+    });
   const addFood = (food, grams = defaultGrams(food, foodLibrary.recent)) => {
-    addFoodEntries([foodEntry(meal, food, grams)], date);
-    mark(food.id);
+    toggle(food.id, () => [foodEntry(meal, food, grams)]);
     if (q) saveSearch(q);
   };
-  const addMeal = (m) => {
-    addFoodEntries(savedMealEntries(meal, m), date);
-    mark(m.id, m.items.length);
+  const setFood = (food, grams) => {
+    hold(food.id, [foodEntry(meal, food, grams)]);
+    if (q) saveSearch(q);
   };
-  const addRecipe = (r) => {
-    addFoodEntries([recipeEntry(meal, r, 1)], date);
-    mark(r.id);
-  };
+  const addMeal = (m) => toggle(m.id, () => savedMealEntries(meal, m));
+  const addRecipe = (r) => toggle(r.id, () => [recipeEntry(meal, r, 1)]);
   const openRecipe = (r) => router.push({ pathname: "/recipe/[id]", params: { id: r.id, meal, date } });
   const cancelSearch = () => {
     setQuery("");
@@ -212,7 +270,7 @@ export function FoodAdd() {
       <Screen
         footer={
           <View style={styles.footer}>
-            <Button mode="contained" onPress={close} accessibilityLabel="Done" buttonColor={T.ink} textColor={T.canvas} labelStyle={styles.doneText}>
+            <Button mode="contained" onPress={done} accessibilityLabel="Done" buttonColor={T.ink} textColor={T.canvas} labelStyle={styles.doneText}>
               Done
             </Button>
           </View>
@@ -231,7 +289,7 @@ export function FoodAdd() {
                 </Text>
                 {date !== todayKey && <Text style={styles.titleDay}>{dayLabel(date, todayKey)}</Text>}
               </View>
-              <View style={styles.badge} accessibilityLabel={`${count} added`} testID="added-count">
+              <View style={styles.badge} accessibilityLabel={`${count} waiting to save`} testID="added-count">
                 <Text style={styles.badgeText}>{count}</Text>
               </View>
             </View>
@@ -330,7 +388,7 @@ export function FoodAdd() {
 
         <FoodDetail
           food={picked}
-          grams={picked ? defaultGrams(picked, foodLibrary.recent) : undefined}
+          grams={picked ? (pending[picked.id]?.length === 1 && pending[picked.id][0].grams) || defaultGrams(picked, foodLibrary.recent) : undefined}
           visible={!!picked}
           hidden={hidden}
           title={MEAL[meal].label}
@@ -350,7 +408,7 @@ export function FoodAdd() {
           confirmLabel={`Add to ${MEAL[meal].label}`}
           onClose={() => setPicked(null)}
           onConfirm={(g) => {
-            addFood(picked, g);
+            setFood(picked, g);
             setPicked(null);
           }}
         />

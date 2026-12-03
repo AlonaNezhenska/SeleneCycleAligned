@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import { router } from "expo-router";
 import { Eye, EyeOff, Salad, Check, Plus, RotateCcw, Coffee, UtensilsCrossed, Apple, ChevronRight, ChevronLeft, CakeSlice } from "lucide-react-native";
-import { applyBuffer, MASK } from "../shared";
+import { applyBuffer, deriveToday, MASK } from "../shared";
 import { useApp } from "../state/AppState";
 import { MEALS, DEFAULT_GOAL, MACROS, dayTotals, mealTotals, mealEntries, fullnessWord } from "../lib/food";
 import { Arc, Ring, MacroBar, Bar, shiftDay, dayLabel } from "../ui/food";
@@ -189,8 +189,12 @@ export function Fuel() {
   const day = dayAt(date);
   const editGoal = () => router.push("/food/goal");
   const goal = { ...DEFAULT_GOAL, ...profile.nutritionGoal };
-  // the Luteal Buffer belongs to today; another day keeps the plain goal
-  const target = applyBuffer(goal.kcal, isToday ? ctx.buffer : null, today.bufferAccepted);
+  // the Luteal Buffer can be chosen for today and for past days, each by its own phase;
+  // days ahead keep the plain goal
+  const isPast = date < todayKey;
+  const buffer = isToday ? ctx.buffer : isPast ? deriveToday({ profile, today: day, now: new Date(`${date}T12:00:00`) }).buffer : null;
+  const setDay = (patch) => (isToday ? setToday(patch) : updateDay(date, (d) => ({ ...d, ...patch })));
+  const target = applyBuffer(goal.kcal, buffer, day.bufferAccepted);
   const totals = dayTotals(day);
   const plates = profile.trackingStyle === "Visual plates";
   // plates means no energy figures at all
@@ -222,7 +226,7 @@ export function Fuel() {
           <DayBar date={date} todayKey={todayKey} onChange={setDate} />
 
           {/* Luteal Buffer — offered, never applied on its own */}
-          {isToday && ctx.buffer && !today.bufferDismissed && (
+          {buffer && !day.bufferDismissed && (
             <Card style={[styles.paper, { marginBottom: 18 }]} accessibilityLabel="Luteal Buffer" testID="luteal-buffer">
               {/* a satin bow tied to the corner of the buffer */}
               <Image source={IMG.nutrition.bow} style={styles.bow} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no" />
@@ -230,25 +234,25 @@ export function Fuel() {
                 <Image source={IMG.nutrition.flower} style={styles.thumb} />
                 <View style={{ flex: 1 }}>
                   <Serif size={17} color={TOILE.ink} style={{ marginRight: 34 }}>
-                    Your body is burning slightly more energy today.
+                    {isToday ? "Your body is burning slightly more energy today." : "Your body was burning slightly more energy this day."}
                   </Serif>
                   <Body size={12.5} style={{ marginTop: 6, marginBottom: 6 }}>
-                    {`Optional Luteal Buffer: ${hidden ? `+${MASK}` : `+${ctx.buffer.min}–${ctx.buffer.max}`} kcal`}
+                    {`Optional Luteal Buffer: ${hidden ? `+${MASK}` : `+${buffer.min}–${buffer.max}`} kcal`}
                   </Body>
                   <Instruction topic="lutealBuffer" />
                   <View style={[s.row, { gap: 8, marginTop: 10 }]}>
                     <Pressable
-                      onPress={() => setToday({ bufferAccepted: !today.bufferAccepted })}
+                      onPress={() => setDay({ bufferAccepted: !day.bufferAccepted })}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: today.bufferAccepted }}
+                      accessibilityState={{ selected: !!day.bufferAccepted }}
                       style={[styles.pill, styles.pillNavy]}
                     >
-                      {today.bufferAccepted && <Check size={13} color={T.canvas} />}
-                      <Text style={{ fontFamily: F.sansMed, fontSize: 12.5, color: T.canvas }}>{today.bufferAccepted ? "Buffer on today" : "Use the buffer"}</Text>
+                      {day.bufferAccepted && <Check size={13} color={T.canvas} />}
+                      <Text style={{ fontFamily: F.sansMed, fontSize: 12.5, color: T.canvas }}>{day.bufferAccepted ? (isToday ? "Buffer on today" : "Buffer on this day") : "Use the buffer"}</Text>
                     </Pressable>
-                    {!today.bufferAccepted && (
-                      <Pressable onPress={() => setToday({ bufferDismissed: true })} accessibilityRole="button" style={styles.pill}>
-                        <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: T.inkSoft }}>Not today</Text>
+                    {!day.bufferAccepted && (
+                      <Pressable onPress={() => setDay({ bufferDismissed: true })} accessibilityRole="button" style={styles.pill}>
+                        <Text style={{ fontFamily: F.sans, fontSize: 12.5, color: T.inkSoft }}>{isToday ? "Not today" : "Not this day"}</Text>
                       </Pressable>
                     )}
                   </View>
