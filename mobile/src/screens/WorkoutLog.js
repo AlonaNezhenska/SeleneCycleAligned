@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, TextInput, Modal, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronDown, Timer, Plus, Check, Trash2, Flame, Dumbbell, Minus, X } from "lucide-react-native";
+import { ChevronDown, ChevronLeft, ChevronRight, Timer, Plus, Check, Trash2, Flame, Dumbbell, Minus, X } from "lucide-react-native";
 import { useApp } from "../state/AppState";
 import { exerciseById, muscleLabel } from "../lib/exercises";
 import { blankSet, previousSets, workoutTotals, warmupSets } from "../lib/workout";
 import { useWorkoutActions, useNow, clock, MinutesSheet } from "../ui/workout";
 import { BodyThumb, BodyFigure } from "../ui/BodyFigure";
 import { ExerciseThumb } from "../ui/ExerciseThumb";
-import { OLIVE } from "../ui/food";
+import { OLIVE, shiftDay, dayLabel } from "../ui/food";
 import { T, F } from "../ui/theme";
 import { Screen, Body, IconBtn, Chip, s } from "../ui/kit";
 
@@ -316,7 +316,7 @@ const RestBar = ({ rest, onChange, onSkip }) => {
 
 export function WorkoutLog() {
   const { id: editId } = useLocalSearchParams();
-  const { activeWorkout, updateWorkout: updateActive, workouts, customExercises, updateFinishedWorkout, setWorkoutMinutes } = useApp();
+  const { activeWorkout, updateWorkout: updateActive, workouts, customExercises, updateFinishedWorkout, setWorkoutMinutes, todayKey } = useApp();
   const { finish, discard } = useWorkoutActions();
   // a finished workout opened to edit, or the one in progress
   const editing = editId ? workouts.find((x) => x.id === editId) ?? null : null;
@@ -365,6 +365,33 @@ export function WorkoutLog() {
           </Pressable>
         )}
       </View>
+
+      {/* forgot to log it? the workout can go on an earlier day, up to a month back */}
+      {!editId && (
+        <View style={[s.row, styles.dayRow]} testID="workout-day">
+          <Pressable
+            onPress={() => updateWorkout((cur) => ({ ...cur, date: shiftDay(cur.date ?? todayKey, -1) }))}
+            disabled={(w.date ?? todayKey) <= shiftDay(todayKey, -31)}
+            accessibilityRole="button"
+            accessibilityLabel="Earlier day"
+            style={styles.dayArrow}
+          >
+            <ChevronLeft size={20} color={T.ink} />
+          </Pressable>
+          <Text style={styles.dayText} accessibilityLabel={`Workout day: ${dayLabel(w.date ?? todayKey, todayKey)}`}>
+            {dayLabel(w.date ?? todayKey, todayKey)}
+          </Text>
+          <Pressable
+            onPress={() => updateWorkout((cur) => ({ ...cur, date: shiftDay(cur.date ?? todayKey, 1) }))}
+            disabled={(w.date ?? todayKey) >= todayKey}
+            accessibilityRole="button"
+            accessibilityLabel="Later day"
+            style={[styles.dayArrow, (w.date ?? todayKey) >= todayKey && { opacity: 0.3 }]}
+          >
+            <ChevronRight size={20} color={T.ink} />
+          </Pressable>
+        </View>
+      )}
 
       <MinutesSheet
         visible={editingTime}
@@ -504,6 +531,9 @@ export function WorkoutLog() {
 }
 
 const styles = StyleSheet.create({
+  dayRow: { justifyContent: "space-between", marginTop: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: T.line ?? "#ccc" },
+  dayArrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  dayText: { fontFamily: F.sansSemi, fontSize: 14.5, color: T.ink },
   trying: { gap: 10, minHeight: 44, marginTop: 4 },
   title: { flex: 1, fontFamily: F.serif, fontSize: 20, color: T.ink, paddingVertical: 6 },
   finish: { minHeight: 44, paddingHorizontal: 18, backgroundColor: OLIVE, alignItems: "center", justifyContent: "center" },

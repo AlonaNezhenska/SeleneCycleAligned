@@ -51,7 +51,10 @@ export const useWorkoutActions = () => {
     setSession({ endedAt: Date.now(), bailoutVisible: false });
     const yoga = activeWorkout?.kind === "yoga";
     const trying = activeWorkout?.exercises?.some((e) => e.trying);
+    const past = activeWorkout?.date && activeWorkout.date < todayKey;
     finishWorkout(note);
+    // a workout added for an earlier day doesn't change today's plan
+    if (past) return;
     markDone(kind);
     // a cheer at the end: for a pose still being learned, or for lifting
     if (kind !== "rest" && trying) showMoments(["yoga-trying"], todayKey);

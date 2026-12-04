@@ -261,15 +261,19 @@ export const AppProvider = ({ children, now: fixedNow, initial }) => {
         if (!w) return d;
         const endedAt = Date.now();
         const minutes = Math.max(1, Math.round((endedAt - w.startedAt) / 60000));
-        const done = { ...w, endedAt, date: todayKey, note, exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length) };
-        const day = { ...emptyDay(), ...d.days[todayKey] };
+        // a workout logged afterwards belongs to the day it was done
+        const key = w.date && w.date < todayKey ? w.date : todayKey;
+        const done = { ...w, endedAt, date: key, note, exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length) };
+        const day = { ...emptyDay(), ...d.days[key] };
+        // newest day first; a past day slots in where it belongs
+        const workouts = [done, ...(d.workouts ?? [])].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
         return {
           ...d,
           activeWorkout: null,
-          workouts: [done, ...(d.workouts ?? [])],
+          workouts,
           days: {
             ...d.days,
-            [todayKey]: {
+            [key]: {
               ...day,
               movement: (day.movement ?? 0) + minutes,
               activities: [...(day.activities ?? []), { id: newId(), kind: w.kind === "yoga" ? "yoga" : "strength", minutes, title: w.name, workoutId: w.id }],

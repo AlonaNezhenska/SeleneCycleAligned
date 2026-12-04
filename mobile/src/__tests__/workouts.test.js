@@ -222,6 +222,23 @@ describe("logging a workout", () => {
     expect(screen.getAllByText("W")).toHaveLength(3);
   });
 
+  it("puts a forgotten workout on an earlier day", async () => {
+    await mount(WorkoutLog, { initial: { activeWorkout: { id: "a", name: "Legs", startedAt: NOW.getTime(), exercises: [] } } });
+    expect(screen.getByRole("button", { name: "Later day" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Earlier day" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Earlier day" }));
+    expect(screen.getByTestId("workout-day")).not.toHaveTextContent(/Today|Yesterday/);
+    await fireEvent.press(screen.getByRole("button", { name: "Later day" }));
+    expect(screen.getByTestId("workout-day")).toHaveTextContent("Yesterday");
+    await fireEvent.press(screen.getByRole("button", { name: "Finish" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    const data = await stored();
+    const yesterday = dateKey(new Date(NOW.getTime() - 86400000));
+    expect(data.workouts[0]).toMatchObject({ name: "Legs", date: yesterday });
+    expect(data.days[yesterday].activities[0]).toMatchObject({ workoutId: "a" });
+    expect(data.days[TODAY]?.entry?.completed).toBeFalsy();
+  });
+
   it("discards a workout", async () => {
     await mount(WorkoutLog, { initial: { activeWorkout: { id: "a", name: "Legs", startedAt: NOW.getTime(), exercises: [] } } });
     expect(screen.getByText("Get started")).toBeOnTheScreen();
