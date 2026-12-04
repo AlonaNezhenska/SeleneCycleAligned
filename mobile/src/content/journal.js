@@ -275,25 +275,6 @@ export const CATEGORIES = [
       },
     ],
   },
-  {
-    key: "activities",
-    label: "Activities",
-    collection: "lifestyle",
-    icon: Footprints,
-    type: "activities",
-    options: [
-      { key: "strength", label: "Strength training", icon: Dumbbell, extra: "intensity" },
-      { key: "running", label: "Running", icon: Footprints, extra: "distance" },
-      { key: "walking", label: "Walking", icon: Footprints, extra: "steps" },
-      { key: "yoga", label: "Yoga", icon: Flower2, extra: "type" },
-      { key: "pilates", label: "Pilates", icon: Activity },
-      { key: "swimming", label: "Swimming", icon: Waves },
-      { key: "cycling", label: "Cycling", icon: Bike },
-      { key: "rest", label: "Rest day", icon: Coffee, extra: "recovery", noDuration: true },
-      { key: "other", label: "Other", icon: Plus, extra: "name" },
-    ],
-  },
-
   /* ---- Cycle & health ---- */
   {
     key: "contraception",

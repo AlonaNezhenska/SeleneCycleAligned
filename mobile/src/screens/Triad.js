@@ -44,12 +44,11 @@ const LAYOUTS = {
   lifestyle: {
     ratio: 0.9,
     nodes: {
-      sleep: { x: 0.5, y: 0.2, r: 0.155 },
-      cravings: { x: 0.19, y: 0.52, r: 0.15 },
-      activities: { x: 0.81, y: 0.52, r: 0.15 },
-      intimacy: { x: 0.5, y: 0.8, r: 0.155 },
+      sleep: { x: 0.5, y: 0.24, r: 0.16 },
+      cravings: { x: 0.22, y: 0.72, r: 0.16 },
+      intimacy: { x: 0.78, y: 0.72, r: 0.16 },
     },
-    links: [["sleep", "cravings"], ["sleep", "activities"], ["cravings", "intimacy"], ["activities", "intimacy"]],
+    links: [["sleep", "cravings"], ["sleep", "intimacy"], ["cravings", "intimacy"]],
   },
   health: {
     ratio: 0.9,

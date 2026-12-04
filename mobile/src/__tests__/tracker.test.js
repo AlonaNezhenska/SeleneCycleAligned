@@ -83,7 +83,7 @@ describe("main tracker", () => {
     expect(screen.getByText("How are you feeling today?")).toBeOnTheScreen();
     for (const name of [
       "Physical", "Emotional", "Energy", "Skin", "Digestion", "Flow",
-      "Sleep", "Cravings", "Sex & intimacy", "Activities",
+      "Sleep", "Cravings", "Sex & intimacy",
       "Birth control", "Medication", "Supplements", "Health profile",
     ]) {
       expect(screen.getByRole("button", { name })).toBeOnTheScreen();
@@ -201,18 +201,6 @@ describe("one tracking session, one save", () => {
 });
 
 describe("special categories", () => {
-  it("records activities with duration and their own extra detail", async () => {
-    await mount(<TrackCategory categoryKey="activities" />);
-    await press("checkbox", "Running");
-    await press("button", "More duration");
-    await press("button", "More distance");
-    await press("button", "More distance");
-    await press("checkbox", "Rest day");
-    await press("button", "Gentle movement");
-    expect(screen.getByLabelText("Running details")).toHaveTextContent(/35 min/);
-    expect(screen.getByLabelText("Running details")).toHaveTextContent(/1 km/);
-  });
-
   it("keeps sex and intimacy private and optional, with single-choice scales", async () => {
     await mount(<TrackCategory categoryKey="intimacy" />);
     expect(screen.getByText(/never backed up/)).toBeOnTheScreen();

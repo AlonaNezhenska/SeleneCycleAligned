@@ -83,19 +83,19 @@ describe("energy burned", () => {
     expect(stepCalories(8000, 65)).toBe(297);
   });
 
-  it("counts the tracker's activities as well as its own, by group", () => {
+  it("counts only activities logged under Workouts, by group", () => {
     const day = {
       steps: 5000,
       activities: [
         { id: "a", kind: "yoga", minutes: 20 },
         { id: "b", kind: "meditation", minutes: 10 },
       ],
-      journal: { activities: { items: { running: { duration: 30 }, rest: {} } } },
+      journal: { activities: { items: { running: { duration: 30 } } } },
     };
-    expect(activitiesOf(day).map((a) => a.kind)).toEqual(["yoga", "meditation", "run"]);
+    expect(activitiesOf(day).map((a) => a.kind)).toEqual(["yoga", "meditation"]);
     const m = dayMovement(day, 65);
-    expect(m.minutes).toEqual({ exercise: 30, yoga: 20, meditation: 10 });
-    expect(m.kcal).toBe(caloriesFor({ kind: "yoga", minutes: 20 }, 65) + caloriesFor({ kind: "run", minutes: 30 }, 65) + stepCalories(5000, 65));
+    expect(m.minutes).toEqual({ exercise: 0, yoga: 20, meditation: 10 });
+    expect(m.kcal).toBe(caloriesFor({ kind: "yoga", minutes: 20 }, 65) + stepCalories(5000, 65));
     expect(m.moved).toBe(true);
     expect(dayMovement({ activities: [{ kind: "meditation", minutes: 10 }] }).moved).toBe(false);
   });

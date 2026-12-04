@@ -107,15 +107,8 @@ export const readVideo = (title = "") => {
 
 export const stepCalories = (steps, kg = DEFAULT_KG) => Math.round((Number(steps) || 0) * 0.04 * (kg / 70));
 
-/** Every activity of a day: logged here, and from the tracker's Activities. */
-export const activitiesOf = (day) => {
-  const own = (day?.activities ?? []).map((a) => ({ ...a, source: "activity" }));
-  const items = day?.journal?.activities?.items ?? {};
-  const tracked = Object.entries(items)
-    .filter(([k, v]) => FROM_JOURNAL[k] && v.duration)
-    .map(([k, v]) => ({ id: `tracker-${k}`, kind: FROM_JOURNAL[k], minutes: v.duration, title: v.name || null, source: "tracker" }));
-  return [...own, ...tracked];
-};
+/** Every activity of a day, as logged under Workouts (the tracker no longer logs activities). */
+export const activitiesOf = (day) => (day?.activities ?? []).map((a) => ({ ...a, source: "activity" }));
 
 /** One day's movement: calories, minutes by group, and steps. */
 export const dayMovement = (day, kg = DEFAULT_KG) => {
