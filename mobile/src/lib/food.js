@@ -120,7 +120,10 @@ export const recipeEntry = (meal, recipe, portions = 1) => ({
 });
 
 /** A saved meal goes in as one entry per food, so each stays editable. */
-export const savedMealEntries = (meal, saved) => saved.items.map((i) => foodEntry(meal, i.food, i.grams));
+/** A saved meal's foods as diary entries; `share` takes part of it (½, ¼…), each food scaled alike. */
+export const savedMealEntries = (meal, saved, share = 1) => saved.items.map((i) => foodEntry(meal, i.food, Math.max(1, Math.round(i.grams * share))));
+/** How much a saved meal weighs altogether, in grams. */
+export const mealWeight = (saved) => saved.items.reduce((g, i) => g + (Number(i.grams) || 0), 0);
 
 /* ---- the user's own library ---- */
 

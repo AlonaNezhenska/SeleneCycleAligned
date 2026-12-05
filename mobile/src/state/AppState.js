@@ -283,6 +283,35 @@ export const AppProvider = ({ children, now: fixedNow, initial }) => {
       }),
     [todayKey]
   );
+  /** Bring in finished workouts from elsewhere (Hevy). A workout already here is
+   *  left alone, so the same file can be imported twice. Returns how many were new. */
+  const importWorkouts = useCallback((list, exercises = []) => {
+    let added = 0;
+    setData((d) => {
+      const have = new Set((d.workouts ?? []).map((w) => w.id));
+      const fresh = list.filter((w) => !have.has(w.id));
+      added = fresh.length;
+      if (!fresh.length) return d;
+      const days = { ...d.days };
+      for (const w of fresh) {
+        const minutes = Math.max(1, Math.round((w.endedAt - w.startedAt) / 60000));
+        const day = { ...emptyDay(), ...days[w.date] };
+        days[w.date] = {
+          ...day,
+          movement: (day.movement ?? 0) + minutes,
+          activities: [...(day.activities ?? []), { id: newId(), kind: "strength", minutes, title: w.name, workoutId: w.id }],
+        };
+      }
+      const known = new Set((d.customExercises ?? []).map((c) => c.id));
+      return {
+        ...d,
+        days,
+        customExercises: [...exercises.filter((c) => !known.has(c.id)), ...(d.customExercises ?? [])],
+        workouts: [...fresh, ...(d.workouts ?? [])].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || (b.startedAt ?? 0) - (a.startedAt ?? 0)),
+      };
+    });
+    return added;
+  }, []);
   /** Change a finished workout: its exercises, sets or name. */
   const updateFinishedWorkout = useCallback((id, fn) => setData((d) => ({ ...d, workouts: (d.workouts ?? []).map((w) => (w.id === id ? fn(w) : w)) })), []);
 
@@ -423,6 +452,7 @@ export const AppProvider = ({ children, now: fixedNow, initial }) => {
     saveRoutine,
     removeRoutine,
     addCustomExercise,
+    importWorkouts,
     addMeasure,
     removeMeasure,
     addPhoto,

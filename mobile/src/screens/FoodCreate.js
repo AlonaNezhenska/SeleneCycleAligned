@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, TextInput, Alert, StyleSheet } from "react-native";
+import { View, Text, Pressable, TextInput, Alert, Image, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Minus, Plus, X, ScanBarcode } from "lucide-react-native";
+import { ArrowLeft, Minus, Plus, X, ScanBarcode, Camera, CirclePlus } from "lucide-react-native";
+import { IngredientSearch } from "../ui/IngredientSearch";
+import { pickPhoto } from "./Photos";
 import { BarcodeScanner } from "../ui/BarcodeScanner";
 import { useApp } from "../state/AppState";
-import { MEAL, newId, quickEntry, foodEntry, defaultGrams, amountLabel, itemsTotal, perServing } from "../lib/food";
+import { MEAL, newId, quickEntry, foodEntry, amountLabel, itemsTotal, perServing, nutrientsOf } from "../lib/food";
 import { RECIPE_CATEGORIES } from "../content/recipes";
-import { FoodRow, SectionTitle, useFoodSearch, kcalText, OLIVE, diaryDay } from "../ui/food";
+import { SectionTitle, kcalText, OLIVE, diaryDay } from "../ui/food";
 import { FoodDetail } from "../ui/FoodDetail";
 import { T, F } from "../ui/theme";
 import { Screen, Body, Serif, Chip, IconBtn, s } from "../ui/kit";
@@ -45,43 +47,31 @@ const Field = ({ label, value, onChange, numeric, placeholder, multiline, unit }
   </View>
 );
 
-/** Search and add foods to a list, each with its own amount. */
-const IngredientPicker = ({ items, onChange, hidden }) => {
-  const { foodLibrary } = useApp();
-  const [query, setQuery] = useState("");
+const STEP_MAX = 512;
+
+/** The foods in a recipe or meal: each amount can be changed, and Add
+ *  ingredient opens a whole screen of search, favourites and barcode. */
+const IngredientPicker = ({ items, onChange, hidden, title }) => {
   const [editing, setEditing] = useState(null);
-  const { local, remote } = useFoodSearch(query, foodLibrary);
-  const results = query.trim() ? [...local.foods, ...local.everyday, ...(remote.status === "done" ? remote.items : [])].slice(0, 30) : [];
-  const add = (food) => {
-    onChange([...items, { food, grams: defaultGrams(food, foodLibrary.recent) }]);
-    setQuery("");
-  };
+  const [adding, setAdding] = useState(false);
   return (
     <View>
       {items.map((it, i) => (
         <View key={`${it.food.id}-${i}`} style={[s.row, styles.itemRow]}>
-          <Pressable onPress={() => setEditing(i)} accessibilityRole="button" accessibilityLabel={`${it.food.name}, change amount`} style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
+          <Pressable onPress={() => setEditing(i)} accessibilityRole="button" accessibilityLabel={`${it.food.name}, change amount`} style={{ flex: 1, minHeight: 52, justifyContent: "center" }}>
             <Text style={styles.itemName}>{it.food.name}</Text>
-            <Body size={12.5}>{amountLabel(it.food, it.grams)}</Body>
+            <Body size={12.5}>{[it.food.brand, amountLabel(it.food, it.grams), hidden ? null : kcalText(nutrientsOf({ food: it.food, grams: it.grams }).kcal)].filter(Boolean).join(" · ")}</Body>
           </Pressable>
           <Pressable onPress={() => onChange(items.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove ${it.food.name}`} hitSlop={8} style={styles.iconHit}>
             <X size={18} color={T.inkSoft} />
           </Pressable>
         </View>
       ))}
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Add a food, e.g. oats"
-        placeholderTextColor={T.inkSoft}
-        accessibilityLabel="Find a food to add"
-        autoCorrect={false}
-        style={[styles.input, { marginTop: 8 }]}
-      />
-      {results.map((f) => (
-        <FoodRow key={f.id} name={f.name} sub={[f.brand, "per 100 g"].filter(Boolean).join(", ")} kcal={f.per100.kcal} hidden={hidden} onAdd={() => add(f)} onPress={() => add(f)} />
-      ))}
-      {query.trim().length >= 3 && remote.status === "loading" && <Body size={12.5}>Looking through UK products…</Body>}
+      <Pressable onPress={() => setAdding(true)} accessibilityRole="button" accessibilityLabel="Add ingredient" style={[s.row, styles.addRow]}>
+        <CirclePlus size={24} color={OLIVE} />
+        <Text style={styles.addText}>Add ingredient</Text>
+      </Pressable>
+      <IngredientSearch visible={adding} title={title} items={items} onChange={onChange} onClose={() => setAdding(false)} hidden={hidden} />
       <FoodDetail
         food={editing != null ? items[editing]?.food : null}
         grams={editing != null ? items[editing]?.grams : undefined}
@@ -98,34 +88,71 @@ const IngredientPicker = ({ items, onChange, hidden }) => {
   );
 };
 
+/** The method, one card per step, each with its own number. */
+const Steps = ({ steps, onChange }) => (
+  <View>
+    {steps.map((st, i) => (
+      <View key={i} style={styles.stepCard}>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={styles.stepTitle}>{`Step ${i + 1}`}</Text>
+          <Pressable onPress={() => onChange(steps.filter((_, k) => k !== i))} accessibilityRole="button" accessibilityLabel={`Remove step ${i + 1}`} hitSlop={8} style={styles.iconHit}>
+            <X size={18} color="#9B4A3C" />
+          </Pressable>
+        </View>
+        <TextInput
+          value={st}
+          onChangeText={(v) => onChange(steps.map((x, k) => (k === i ? v.slice(0, STEP_MAX) : x)))}
+          placeholder="Type your step here…"
+          placeholderTextColor={T.inkSoft}
+          accessibilityLabel={`Step ${i + 1}`}
+          multiline
+          style={styles.stepInput}
+        />
+        <Body size={11.5}>{`${STEP_MAX - st.length} characters left`}</Body>
+      </View>
+    ))}
+    <Pressable onPress={() => onChange([...steps, ""])} accessibilityRole="button" accessibilityLabel="Add step" style={[s.row, styles.addRow]}>
+      <CirclePlus size={24} color={OLIVE} />
+      <Text style={styles.addText}>Add step</Text>
+    </Pressable>
+  </View>
+);
+
 export function FoodCreate() {
   const params = useLocalSearchParams();
   const kind = TITLES[params.kind] ? params.kind : "food";
   const meal = MEAL[params.meal] ? params.meal : null;
-  const { addFoodEntries, saveToLibrary, removeFromLibrary, foodLibrary, hideNumbers, profile, todayKey } = useApp();
-  // editing one of her own foods: the form starts from it and saving keeps its id
-  const editing = kind === "food" && params.edit ? foodLibrary.foods.find((x) => x.id === params.edit) ?? null : null;
-  const [scanning, setScanning] = useState(false);
+  const { addFoodEntries, updateFoodEntry, removeFoodEntry, saveToLibrary, removeFromLibrary, foodLibrary, hideNumbers, profile, todayKey, dayAt } = useApp();
   const date = diaryDay(params.date, todayKey);
+  // editing one of her own foods, meals or recipes, or a quick add already in the diary:
+  // the form starts from it and saving keeps its id
+  const shelf = { food: "foods", meal: "meals", recipe: "recipes" }[kind];
+  const editing = params.edit
+    ? kind === "quick"
+      ? (dayAt(date).food?.entries ?? []).find((e) => e.id === params.edit && e.fixed) ?? null
+      : foodLibrary[shelf]?.find((x) => x.id === params.edit) ?? null
+    : null;
+  const [scanning, setScanning] = useState(false);
+  const [photo, setPhoto] = useState(kind === "recipe" ? editing?.photo ?? null : null);
   const hidden = hideNumbers || profile.trackingStyle === "Visual plates";
   const [f, setF] = useState({
     name: editing?.name ?? params.name ?? "",
     brand: editing?.brand ?? "",
     barcode: editing?.barcode ?? params.barcode ?? "",
-    kcal: editing ? String(editing.per100?.kcal ?? "") : "",
-    protein: editing ? String(editing.per100?.protein ?? "") : "",
-    carbs: editing ? String(editing.per100?.carbs ?? "") : "",
-    fat: editing ? String(editing.per100?.fat ?? "") : "",
+    kcal: editing ? String((editing.per100 ?? editing.fixed)?.kcal ?? "") : "",
+    protein: editing ? String((editing.per100 ?? editing.fixed)?.protein ?? "") : "",
+    carbs: editing ? String((editing.per100 ?? editing.fixed)?.carbs ?? "") : "",
+    fat: editing ? String((editing.per100 ?? editing.fixed)?.fat ?? "") : "",
     per: "100g",
     portionLabel: editing?.serving?.label ?? "",
     portionGrams: editing?.serving?.grams ? String(editing.serving.grams) : "",
-    servings: 1,
-    minutes: "",
-    category: params.meal === "breakfast" ? "breakfast" : params.meal === "snacks" ? "snack" : params.meal ?? "dinner",
-    vegetarian: false,
-    steps: "",
+    servings: editing?.servings ?? 1,
+    minutes: editing?.minutes ? String(editing.minutes) : "",
+    category: editing?.category ?? (params.meal === "breakfast" ? "breakfast" : params.meal === "snacks" ? "snack" : params.meal ?? "dinner"),
+    vegetarian: editing?.vegetarian ?? false,
   });
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(kind === "meal" || kind === "recipe" ? editing?.items ?? [] : []);
+  const [steps, setSteps] = useState(kind === "recipe" ? editing?.steps ?? [] : []);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const back = () => (router.canGoBack?.() ? router.back() : router.replace("/nutrition"));
 
@@ -160,31 +187,54 @@ export function FoodCreate() {
 
   const save = (andAdd) => {
     if (!valid) return;
-    if (kind === "quick") {
+    if (kind === "quick" && editing) {
+      updateFoodEntry(editing.id, { name: f.name.trim() || "Quick add", fixed: { kcal: toNum(f.kcal), protein: toNum(f.protein), carbs: toNum(f.carbs), fat: toNum(f.fat) } }, date);
+    } else if (kind === "quick") {
       addFoodEntries([quickEntry(meal ?? "snacks", { name: f.name, kcal: toNum(f.kcal), protein: toNum(f.protein), carbs: toNum(f.carbs), fat: toNum(f.fat) })], date);
     } else if (kind === "food") {
       const food = buildFood();
       saveToLibrary("foods", food);
       if (andAdd && meal) addFoodEntries([foodEntry(meal, food, food.serving?.grams ?? 100)], date);
     } else if (kind === "meal") {
-      saveToLibrary("meals", { id: `mine:${newId()}`, name: f.name.trim(), items });
+      saveToLibrary("meals", { ...(editing ?? {}), id: editing?.id ?? `mine:${newId()}`, name: f.name.trim(), items });
     } else {
       saveToLibrary("recipes", {
-        id: `mine:${newId()}`,
+        ...(editing ?? {}),
+        id: editing?.id ?? `mine:${newId()}`,
+        photo,
         name: f.name.trim(),
         category: f.category,
-        phases: [],
+        phases: editing?.phases ?? [],
         vegetarian: f.vegetarian,
         minutes: toNum(f.minutes) || null,
         servings: f.servings,
         items,
-        steps: f.steps
-          .split("\n")
-          .map((x) => x.trim())
-          .filter(Boolean),
+        steps: steps.map((x) => x.trim()).filter(Boolean),
       });
     }
     back();
+  };
+
+  const remove = () =>
+    Alert.alert(
+      kind === "quick" ? "Remove this quick add?" : `Delete this ${kind}?`,
+      kind === "quick" ? "It comes out of this meal." : "It goes from your library. Food you already logged stays in your diary.",
+      [
+        { text: "Keep it", style: "cancel" },
+        {
+          text: kind === "quick" ? "Remove" : "Delete",
+          style: "destructive",
+          onPress: () => {
+            if (kind === "quick") removeFoodEntry(editing.id, date);
+            else removeFromLibrary(shelf, editing.id);
+            back();
+          },
+        },
+      ]
+    );
+  const choosePhoto = async () => {
+    const got = await pickPhoto(false);
+    if (got?.uri) setPhoto(got.uri);
   };
 
   const total = kind === "recipe" ? perServing({ items, servings: f.servings }) : itemsTotal(items);
@@ -209,11 +259,11 @@ export function FoodCreate() {
             onPress={() => save(false)}
             disabled={!valid}
             accessibilityRole="button"
-            accessibilityLabel={kind === "quick" ? `Add to ${MEAL[meal ?? "snacks"].label}` : "Save"}
+            accessibilityLabel={kind === "quick" && !editing ? `Add to ${MEAL[meal ?? "snacks"].label}` : "Save"}
             accessibilityState={{ disabled: !valid }}
             style={[kind === "food" && meal && !editing ? styles.ghost : styles.primary, !valid && { opacity: 0.45 }]}
           >
-            <Text style={kind === "food" && meal && !editing ? styles.ghostText : styles.primaryText}>{kind === "quick" ? `Add to ${MEAL[meal ?? "snacks"].label}` : "Save"}</Text>
+            <Text style={kind === "food" && meal && !editing ? styles.ghostText : styles.primaryText}>{kind === "quick" && !editing ? `Add to ${MEAL[meal ?? "snacks"].label}` : "Save"}</Text>
           </Pressable>
         </View>
       }
@@ -223,7 +273,7 @@ export function FoodCreate() {
           <ArrowLeft size={20} color={T.ink} />
         </IconBtn>
         <Serif size={24} accessibilityRole="header">
-          {editing ? "Edit food" : TITLES[kind]}
+          {editing ? `Edit ${kind === "quick" ? "quick add" : kind}` : TITLES[kind]}
         </Serif>
       </View>
 
@@ -245,6 +295,11 @@ export function FoodCreate() {
               <Field label="Fat" value={f.fat} onChange={set("fat")} numeric unit="g" />
             </View>
           </View>
+          {editing && (
+            <Pressable onPress={remove} accessibilityRole="button" accessibilityLabel="Remove this quick add" style={styles.deleteBtn}>
+              <Text style={styles.deleteText}>Remove from this meal</Text>
+            </Pressable>
+          )}
         </>
       )}
 
@@ -316,6 +371,14 @@ export function FoodCreate() {
 
       {(kind === "meal" || kind === "recipe") && (
         <>
+          {kind === "recipe" && (
+            <Pressable onPress={choosePhoto} accessibilityRole="button" accessibilityLabel={photo ? "Change the photo" : "Add a photo"} style={styles.photo}>
+              {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={{ fontSize: 54 }}>🍲</Text>}
+              <View style={styles.photoBtn}>
+                <Camera size={20} color={T.canvas} />
+              </View>
+            </Pressable>
+          )}
           <Field label="Name" value={f.name} onChange={set("name")} placeholder={kind === "meal" ? "e.g. Cereal with milk" : "e.g. Mushroom soup"} />
           {kind === "recipe" && (
             <>
@@ -342,7 +405,7 @@ export function FoodCreate() {
             </>
           )}
           <SectionTitle>{kind === "meal" ? "FOODS IN THIS MEAL" : "INGREDIENTS"}</SectionTitle>
-          <IngredientPicker items={items} onChange={setItems} hidden={hidden} />
+          <IngredientPicker items={items} onChange={setItems} hidden={hidden} title={f.name.trim() || TITLES[kind]} />
           {items.length > 0 && !hidden && (
             <Body size={13} style={{ marginTop: 10 }} testID="create-total">
               {`${kind === "recipe" ? "Per serving" : "Altogether"}: ${kcalText(total.kcal)} · protein ${total.protein} g · carbs ${total.carbs} g · fat ${total.fat} g`}
@@ -351,10 +414,15 @@ export function FoodCreate() {
           {kind === "recipe" && (
             <>
               <SectionTitle>METHOD (OPTIONAL)</SectionTitle>
-              <Field label="Steps, one per line" value={f.steps} onChange={set("steps")} multiline />
+              <Steps steps={steps} onChange={setSteps} />
             </>
           )}
         </>
+      )}
+      {editing && (kind === "meal" || kind === "recipe") && (
+        <Pressable onPress={remove} accessibilityRole="button" accessibilityLabel={`Delete this ${kind}`} style={styles.deleteBtn}>
+          <Text style={styles.deleteText}>{`Delete this ${kind}`}</Text>
+        </Pressable>
       )}
     </Screen>
   );
@@ -366,6 +434,13 @@ const styles = StyleSheet.create({
   scanBtn: { width: 48, height: 48, marginBottom: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: T.hair, backgroundColor: T.surface },
   deleteBtn: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center", marginTop: 14 },
   deleteText: { fontFamily: F.sansMed, fontSize: 14, color: "#9B4A3C", textDecorationLine: "underline" },
+  addRow: { gap: 12, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.hair },
+  addText: { fontFamily: F.sansMed, fontSize: 16, color: OLIVE },
+  stepCard: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.hair },
+  stepTitle: { fontFamily: F.sansSemi, fontSize: 15.5, color: T.ink },
+  stepInput: { minHeight: 70, fontFamily: F.sans, fontSize: 15, color: T.ink, textAlignVertical: "top", paddingVertical: 6 },
+  photo: { height: 180, marginHorizontal: -20, marginBottom: 18, alignItems: "center", justifyContent: "center", backgroundColor: T.surface, overflow: "hidden" },
+  photoBtn: { position: "absolute", right: 16, bottom: 14, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(27,35,64,0.7)", alignItems: "center", justifyContent: "center" },
   itemRow: { gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.hair },
   itemName: { fontFamily: F.sansMed, fontSize: 14.5, color: T.ink },
   iconHit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

@@ -222,6 +222,29 @@ describe("logging a workout", () => {
     expect(screen.getAllByText("W")).toHaveLength(3);
   });
 
+  it("imports only the Hevy workouts she chooses", async () => {
+    const { File } = require("expo-file-system");
+    const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const stamp = (d, hm) => `${d.getDate()} ${M[d.getMonth()]} ${d.getFullYear()}, ${hm}`;
+    const older = new Date(NOW.getTime() - 20 * 86400000);
+    const head = '"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"';
+    const row = (t, d) => `"${t}","${stamp(d, "07:00")}","${stamp(d, "07:40")}","","Bench Press (Barbell)",,"",0,"normal",40,10,,,`;
+    const csv = [head, row("Today push", NOW), row("Old legs", older)].join("\n");
+    File.pickFileAsync = jest.fn(async () => ({ canceled: false, result: { text: async () => csv } }));
+    const { Alert } = require("react-native");
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await mount(WorkoutStart);
+    await fireEvent.press(screen.getByRole("button", { name: /Import from Hevy/ }));
+    expect(await screen.findByTestId("hevy-pick")).toBeOnTheScreen();
+    expect(screen.getByRole("checkbox", { name: /^Today push/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Old legs/ })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole("button", { name: "Import chosen workouts" }));
+    const data = await stored();
+    expect(data.workouts.map((w) => w.name)).toEqual(["Today push"]);
+    expect(data.days[TODAY].activities[0]).toMatchObject({ title: "Today push", minutes: 40 });
+    alert.mockRestore();
+  });
+
   it("puts a forgotten workout on an earlier day", async () => {
     await mount(WorkoutLog, { initial: { activeWorkout: { id: "a", name: "Legs", startedAt: NOW.getTime(), exercises: [] } } });
     expect(screen.getByRole("button", { name: "Later day" })).toBeDisabled();

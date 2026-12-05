@@ -353,6 +353,40 @@ describe("the diary", () => {
     expect(await entries()).toEqual([expect.objectContaining({ name: "White rice, boiled", grams: 360 })]);
   });
 
+  it("adds any share of a saved meal, typed freely", async () => {
+    const cereal = { id: "mine:c", name: "Cereal with milk", items: [{ food: { id: "cf", name: "Cornflakes", per100: { kcal: 380, protein: 7, carbs: 84, fat: 1 } }, grams: 40 }, { food: { id: "mk", name: "Milk", per100: { kcal: 50, protein: 3.5, carbs: 5, fat: 1.7 } }, grams: 160 }] };
+    await mount(FoodAdd, { params: { meal: "breakfast" }, initial: { foodLibrary: { foods: [], meals: [cereal], recipes: [], recent: [], searches: [], favorites: [] } } });
+    await fireEvent.press(screen.getByRole("button", { name: "Choose a list" }));
+    await fireEvent.press(await screen.findByText("My meals"));
+    await fireEvent.press(screen.getByRole("button", { name: "Cereal with milk, choose amount" }));
+    await fireEvent.changeText(screen.getByLabelText("Amount of the meal"), "0.25");
+    await fireEvent.press(screen.getByRole("button", { name: "Add this portion" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect((await entries()).map((e) => e.grams)).toEqual([10, 40]);
+  });
+
+  it("weighs a saved meal in grams", async () => {
+    const cereal = { id: "mine:c", name: "Cereal with milk", items: [{ food: { id: "cf", name: "Cornflakes", per100: { kcal: 380, protein: 7, carbs: 84, fat: 1 } }, grams: 40 }, { food: { id: "mk", name: "Milk", per100: { kcal: 50, protein: 3.5, carbs: 5, fat: 1.7 } }, grams: 160 }] };
+    await mount(FoodAdd, { params: { meal: "breakfast" }, initial: { foodLibrary: { foods: [], meals: [cereal], recipes: [], recent: [], searches: [], favorites: [] } } });
+    await fireEvent.press(screen.getByRole("button", { name: "Choose a list" }));
+    await fireEvent.press(await screen.findByText("My meals"));
+    await fireEvent.press(screen.getByRole("button", { name: "Cereal with milk, choose amount" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Grams" }));
+    await fireEvent.changeText(screen.getByLabelText("Amount of the meal"), "100");
+    await fireEvent.press(screen.getByRole("button", { name: "Add this portion" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect((await entries()).map((e) => e.grams)).toEqual([20, 80]);
+  });
+
+  it("edits a quick add from its meal", async () => {
+    const quick = { id: "q1", meal: "lunch", name: "Lunch out", fixed: { kcal: 600, protein: 20, carbs: 70, fat: 25 }, portions: 1 };
+    await mount(FoodCreate, { params: { kind: "quick", edit: "q1", meal: "lunch" }, initial: { days: { [TODAY]: { food: { entries: [quick] } } } } });
+    expect(screen.getByLabelText("Energy").props.value).toBe("600");
+    await fireEvent.changeText(screen.getByLabelText("Energy"), "650");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await entries()).toEqual([expect.objectContaining({ id: "q1", name: "Lunch out", fixed: expect.objectContaining({ kcal: 650 }) })]);
+  });
+
   it("shows no figures while numbers are hidden", async () => {
     await mount(FoodAdd, { params: { meal: "lunch" } });
     await fireEvent.changeText(screen.getByLabelText("Search foods"), "rice");
@@ -417,10 +451,13 @@ describe("the diary", () => {
   it("saves a meal of several foods and adds it in one tap", async () => {
     await mount(FoodCreate, { params: { kind: "meal" } });
     await fireEvent.changeText(screen.getByLabelText("Name"), "Cereal with milk");
+    await fireEvent.press(screen.getByRole("button", { name: "Add ingredient" }));
     await fireEvent.changeText(screen.getByLabelText("Find a food to add"), "cornflakes");
     await fireEvent.press(screen.getByRole("button", { name: "Add Cornflakes" }));
     await fireEvent.changeText(screen.getByLabelText("Find a food to add"), "semi-skimmed");
     await fireEvent.press(screen.getByRole("button", { name: "Add Semi-skimmed milk" }));
+    expect(screen.getByLabelText("2 ingredients")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Done adding" }));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect((await stored()).foodLibrary.meals[0]).toMatchObject({ name: "Cereal with milk" });
     await cleanup();
@@ -437,9 +474,14 @@ describe("the diary", () => {
     await mount(FoodCreate, { params: { kind: "recipe" } });
     await fireEvent.changeText(screen.getByLabelText("Name"), "Mushroom soup");
     await fireEvent.press(screen.getByRole("button", { name: "More servings" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add ingredient" }));
     await fireEvent.changeText(screen.getByLabelText("Find a food to add"), "mushrooms");
     await fireEvent.press(screen.getByRole("button", { name: "Add Mushrooms" }));
-    await fireEvent.changeText(screen.getByLabelText("Steps, one per line"), "Slice\nSimmer");
+    await fireEvent.press(screen.getByRole("button", { name: "Done adding" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add step" }));
+    await fireEvent.changeText(screen.getByLabelText("Step 1"), "Slice");
+    await fireEvent.press(screen.getByRole("button", { name: "Add step" }));
+    await fireEvent.changeText(screen.getByLabelText("Step 2"), "Simmer");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect((await stored()).foodLibrary.recipes[0]).toMatchObject({ name: "Mushroom soup", servings: 2, steps: ["Slice", "Simmer"] });
   });

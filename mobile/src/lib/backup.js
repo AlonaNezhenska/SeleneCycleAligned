@@ -65,6 +65,8 @@ export const toBackup = (data, category) => {
   if (category === "nutrition" && data.foodLibrary) {
     // what was typed into search stays on the phone
     const { searches: _searches, ...foodLibrary } = data.foodLibrary;
+    // recipe photos stay on the phone too
+    if (foodLibrary.recipes) foodLibrary.recipes = foodLibrary.recipes.map(({ photo: _photo, ...r }) => r);
     return { days, foodLibrary };
   }
   // finished workouts, routines and your own exercises travel with training

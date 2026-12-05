@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Clock, Plus, Minus, Leaf, Trash2 } from "lucide-react-native";
+import { ArrowLeft, Clock, Plus, Minus, Leaf, Trash2, Pencil } from "lucide-react-native";
 import { getPhase, groupForPhase, CAL_GROUPS } from "../shared";
 import { useApp } from "../state/AppState";
 import { SELENA_RECIPES, RECIPE_CATEGORIES } from "../content/recipes";
@@ -147,6 +147,7 @@ export function RecipeDetail() {
       <IconBtn label="Back" onPress={back}>
         <ArrowLeft size={20} color={T.ink} />
       </IconBtn>
+      {!!recipe.photo && <Image source={{ uri: recipe.photo }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${recipe.name}`} />}
       <Serif size={28} style={{ marginTop: 16 }} accessibilityRole="header">
         {recipe.name}
       </Serif>
@@ -216,6 +217,19 @@ export function RecipeDetail() {
 
       {mine && (
         <Pressable
+          onPress={() => router.push({ pathname: "/food/new", params: { kind: "recipe", edit: recipe.id } })}
+          accessibilityRole="button"
+          accessibilityLabel="Edit this recipe"
+          style={[s.row, { gap: 6, minHeight: 44, marginTop: 14 }]}
+        >
+          <Pencil size={14} color={T.ink} />
+          <Body size={13} color={T.ink}>
+            Edit this recipe
+          </Body>
+        </Pressable>
+      )}
+      {mine && (
+        <Pressable
           onPress={() => {
             removeFromLibrary("recipes", recipe.id);
             back();
@@ -235,6 +249,7 @@ export function RecipeDetail() {
 }
 
 const styles = StyleSheet.create({
+  photo: { height: 200, marginTop: 14, marginHorizontal: -20 },
   card: { padding: 16, backgroundColor: T.surface, borderWidth: 1, borderColor: T.hair },
   cardName: { fontFamily: F.serif, fontSize: 17, color: T.ink },
   newBtn: { gap: 4, minHeight: 40, paddingHorizontal: 12, borderWidth: 1, borderColor: T.hair },

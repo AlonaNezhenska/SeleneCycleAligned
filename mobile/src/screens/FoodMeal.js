@@ -136,7 +136,8 @@ export function FoodMeal() {
               sub={[e.brand, amountOf(e)].filter(Boolean).join(", ")}
               kcal={nutrientsOf(e).kcal}
               hidden={hidden}
-              onPress={() => setEditing(e)}
+              // a quick add opens its own form, so the name and every value can change
+              onPress={() => (e.fixed && !e.recipeId ? router.push({ pathname: "/food/new", params: { kind: "quick", edit: e.id, meal, date } }) : setEditing(e))}
             />
             )
           )

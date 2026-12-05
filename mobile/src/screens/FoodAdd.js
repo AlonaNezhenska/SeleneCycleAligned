@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, Alert, StyleSheet } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, Alert, TextInput, StyleSheet } from "react-native";
 import { Button, Menu, Portal, Searchbar, TouchableRipple } from "react-native-paper";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { ArrowLeft, Search, ScanBarcode, Zap, PencilLine, X, Carrot, CookingPot, Soup, BookOpen, ChevronDown, Star } from "lucide-react-native";
 import { useApp } from "../state/AppState";
-import { MEAL, defaultGrams, foodEntry, savedMealEntries, recipeEntry, perServing, itemsTotal, amountLabel, matches, scale, byFrequency, rankByQuery } from "../lib/food";
+import { MEAL, defaultGrams, foodEntry, savedMealEntries, mealWeight, recipeEntry, perServing, itemsTotal, amountLabel, matches, scale, byFrequency, rankByQuery } from "../lib/food";
 import { SELENA_RECIPES } from "../content/recipes";
 import { FoodRow, ResultCard, useFoodSearch, diaryDay, dayLabel } from "../ui/food";
 import { FoodDetail } from "../ui/FoodDetail";
@@ -90,6 +90,59 @@ const Dropdown = ({ label, value, options, onChange }) => {
   );
 };
 
+const UNITS = [
+  ["portion", "Portions"],
+  ["g", "Grams"],
+];
+
+/** How much of a saved meal, typed freely: portions of the whole (0.3, 1.5…) or its weight in grams. */
+const MealPortion = ({ meal, hidden, onClose, onConfirm }) => {
+  const total = meal ? mealWeight(meal) : 0;
+  const [unit, setUnit] = useState("portion");
+  const [amount, setAmount] = useState("1");
+  const typed = parseFloat(String(amount).replace(",", "."));
+  const valid = typed > 0 && (unit === "portion" || total > 0);
+  const share = !valid ? 0 : unit === "g" ? typed / total : typed;
+  const kcal = meal ? Math.round(itemsTotal(meal.items).kcal * share) : 0;
+  const switchUnit = (u) => {
+    if (u === unit) return;
+    // keep the same amount of food when switching
+    if (valid && total > 0) setAmount(u === "g" ? String(Math.round(typed * total)) : String(Math.round((typed / total) * 100) / 100));
+    setUnit(u);
+  };
+  return (
+    <Modal visible={!!meal} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <View style={styles.sheet} testID="meal-portion">
+          <Text style={styles.sheetTitle}>{meal?.name}</Text>
+          <Body size={13}>{`${meal?.items.length ?? 0} foods${total ? `, ${Math.round(total)} g for one portion` : ""}`}</Body>
+          <Text style={styles.portionLabel}>How much did you have?</Text>
+          <View style={[s.row, { gap: 10 }]}>
+            <TextInput
+              value={amount}
+              onChangeText={setAmount}
+              keyboardType="decimal-pad"
+              selectTextOnFocus
+              accessibilityLabel="Amount of the meal"
+              style={styles.gramsInput}
+            />
+            {UNITS.filter(([k]) => k === "portion" || total > 0).map(([k, label]) => (
+              <Pressable key={k} onPress={() => switchUnit(k)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: unit === k }} style={[styles.share, unit === k && styles.shareOn]}>
+                <Text style={[styles.shareText, unit === k && { color: T.canvas }]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {!hidden && valid && <Body size={13.5} color={T.ink} testID="portion-kcal">{`${kcal} kcal`}</Body>}
+          <Button mode="contained" disabled={!valid} onPress={() => onConfirm(share)} accessibilityLabel="Add this portion" buttonColor={T.ink} textColor={T.canvas} labelStyle={styles.doneText}>
+            Add
+          </Button>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 export function FoodAdd() {
   const params = useLocalSearchParams();
   const meal = MEAL[params.meal] ? params.meal : "snacks";
@@ -105,6 +158,7 @@ export function FoodAdd() {
   const [order, setOrder] = useState("frequent");
   const [creating, setCreating] = useState(false);
   const [picked, setPicked] = useState(null);
+  const [portion, setPortion] = useState(null);
   // picks waiting for Done, by food, meal or recipe id; a new pick of the same one replaces it
   const [pending, setPending] = useState({});
   const pendingRef = useRef(pending);
@@ -179,6 +233,7 @@ export function FoodAdd() {
     if (q) saveSearch(q);
   };
   const addMeal = (m) => toggle(m.id, () => savedMealEntries(meal, m));
+  const setMeal = (m, share) => hold(m.id, savedMealEntries(meal, m, share));
   const addRecipe = (r) => toggle(r.id, () => [recipeEntry(meal, r, 1)]);
   const openRecipe = (r) => router.push({ pathname: "/recipe/[id]", params: { id: r.id, meal, date } });
   const cancelSearch = () => {
@@ -202,7 +257,7 @@ export function FoodAdd() {
       return <FoodRow key={f.id} name={f.name} sub={foodSub(f, g)} kcal={Math.round((f.per100.kcal * g) / 100)} hidden={hidden} added={!!added[f.id]} onAdd={() => addFood(f, g)} onPress={() => setPicked(f)} />;
     });
   const mealRows = (meals) =>
-    meals.map((m) => <FoodRow key={m.id} name={m.name} sub={`${m.items.length} foods`} kcal={itemsTotal(m.items).kcal} hidden={hidden} added={!!added[m.id]} onAdd={() => addMeal(m)} onPress={() => addMeal(m)} />);
+    meals.map((m) => <FoodRow key={m.id} name={m.name} sub={`${m.items.length} foods`} kcal={itemsTotal(m.items).kcal} hidden={hidden} added={!!added[m.id]} onAdd={() => addMeal(m)} onPress={() => setPortion(m)} />);
   const recipeRows = (recipes) =>
     recipes.map((r) => <FoodRow key={r.id} name={r.name} sub="1 serving" kcal={perServing(r).kcal} hidden={hidden} added={!!added[r.id]} onAdd={() => addRecipe(r)} onPress={() => openRecipe(r)} />);
 
@@ -413,6 +468,17 @@ export function FoodAdd() {
           }}
         />
 
+        <MealPortion
+          key={portion?.id ?? "none"}
+          meal={portion}
+          hidden={hidden}
+          onClose={() => setPortion(null)}
+          onConfirm={(share) => {
+            setMeal(portion, share);
+            setPortion(null);
+          }}
+        />
+
         <Modal visible={creating} transparent animationType="slide" onRequestClose={() => setCreating(false)}>
           <View style={styles.backdrop}>
             <Pressable style={{ flex: 1 }} onPress={() => setCreating(false)} accessibilityRole="button" accessibilityLabel="Close" />
@@ -467,6 +533,11 @@ const styles = StyleSheet.create({
   createLink: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, marginTop: 8 },
   footer: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, backgroundColor: T.canvas, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: TOILE.line },
   doneText: { fontFamily: F.sansSemi, fontSize: 16, marginVertical: 15 },
+  portionLabel: { fontFamily: F.sansMed, fontSize: 13.5, color: T.ink, marginTop: 4 },
+  share: { minWidth: 56, minHeight: 44, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: TOILE.line, backgroundColor: T.surface },
+  shareOn: { backgroundColor: TOILE.navy, borderColor: TOILE.navy },
+  shareText: { fontFamily: F.sansSemi, fontSize: 14.5, color: TOILE.navy },
+  gramsInput: { width: 90, minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: TOILE.line, backgroundColor: T.surface, fontFamily: F.sans, fontSize: 15.5, color: T.ink },
   backdrop: { flex: 1, backgroundColor: "rgba(20,24,18,0.35)" },
   sheet: { backgroundColor: T.canvas, padding: 22, paddingBottom: 34, gap: 10 },
   sheetTitle: { fontFamily: F.serif, fontSize: 22, color: T.ink, marginBottom: 6 },
