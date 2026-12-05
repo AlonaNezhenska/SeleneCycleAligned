@@ -1,3 +1,4 @@
+import { photoUri } from "../lib/photos";
 import React, { useState } from "react";
 import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -147,7 +148,7 @@ export function RecipeDetail() {
       <IconBtn label="Back" onPress={back}>
         <ArrowLeft size={20} color={T.ink} />
       </IconBtn>
-      {!!recipe.photo && <Image source={{ uri: recipe.photo }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${recipe.name}`} />}
+      {!!recipe.photo && <Image source={{ uri: photoUri(recipe.photo) }} style={styles.photo} resizeMode="cover" accessibilityLabel={`Photo of ${recipe.name}`} />}
       <Serif size={28} style={{ marginTop: 16 }} accessibilityRole="header">
         {recipe.name}
       </Serif>

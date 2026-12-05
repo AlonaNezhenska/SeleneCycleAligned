@@ -1,3 +1,4 @@
+import { photoUri } from "../lib/photos";
 import React, { useState } from "react";
 import { View, Text, Pressable, TextInput, Alert, Image, StyleSheet } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -373,7 +374,7 @@ export function FoodCreate() {
         <>
           {kind === "recipe" && (
             <Pressable onPress={choosePhoto} accessibilityRole="button" accessibilityLabel={photo ? "Change the photo" : "Add a photo"} style={styles.photo}>
-              {photo ? <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={{ fontSize: 54 }}>🍲</Text>}
+              {photo ? <Image source={{ uri: photoUri(photo) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={{ fontSize: 54 }}>🍲</Text>}
               <View style={styles.photoBtn}>
                 <Camera size={20} color={T.canvas} />
               </View>

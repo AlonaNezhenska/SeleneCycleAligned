@@ -12,7 +12,7 @@ import { useApp, dateKey } from "../state/AppState";
 import { T, F, tone, IMG } from "../ui/theme";
 import { Eyebrow, IconBtn, Button, Card, ToggleRow, Dots, Serif, Body, s } from "../ui/kit";
 import { LastPeriodSection, PeriodLengthSection, CycleLengthSection, HurdlesSection } from "./cycleForm";
-import { keepPhoto } from "../lib/photos";
+import { keepPhoto, photoUri } from "../lib/photos";
 
 /* ---------------------------------------------------------------
    1. ONBOARDING — the Sanctuary Gateway
@@ -318,7 +318,7 @@ const Polaroid = ({ uri }) => (
     <View style={{ height: 250, overflow: "hidden", backgroundColor: T.canvasDeep }}>
       {uri ? (
         <>
-          <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your baseline photo" />
+          <Image source={{ uri: photoUri(uri) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your baseline photo" />
         </>
       ) : (
         <Image source={IMG.vault} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Empty baseline photo frame" />

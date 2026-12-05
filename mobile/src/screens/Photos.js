@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowLeft, Camera, ImagePlus, Trash2 } from "lucide-react-native";
 import { useApp } from "../state/AppState";
-import { keepPhoto } from "../lib/photos";
+import { keepPhoto, photoUri } from "../lib/photos";
 import { dayLabel, OLIVE } from "../ui/food";
 import { T, F } from "../ui/theme";
 import { Screen, Body, Serif, Card, IconBtn, ToggleRow, s } from "../ui/kit";
@@ -19,7 +19,7 @@ import { Screen, Body, Serif, Card, IconBtn, ToggleRow, s } from "../ui/kit";
 /** A progress photo, shown as it was taken. */
 export const SoftPhoto = ({ uri, height = 220, label }) => (
   <View style={{ height, overflow: "hidden", backgroundColor: T.canvasDeep }}>
-    <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={label} />
+    <Image source={{ uri: photoUri(uri) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={label} />
   </View>
 );
 
