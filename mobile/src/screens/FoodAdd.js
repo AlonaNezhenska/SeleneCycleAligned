@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, Alert, TextInput, StyleSheet } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, Alert, TextInput, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
 import { Button, Menu, Portal, Searchbar, TouchableRipple } from "react-native-paper";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { ArrowLeft, Search, ScanBarcode, Zap, PencilLine, X, Carrot, CookingPot, Soup, BookOpen, ChevronDown, Star } from "lucide-react-native";
@@ -112,7 +112,7 @@ const MealPortion = ({ meal, hidden, onClose, onConfirm }) => {
   };
   return (
     <Modal visible={!!meal} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.backdrop}>
         <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
         <View style={styles.sheet} testID="meal-portion">
           <Text style={styles.sheetTitle}>{meal?.name}</Text>
@@ -138,7 +138,7 @@ const MealPortion = ({ meal, hidden, onClose, onConfirm }) => {
             Add
           </Button>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
